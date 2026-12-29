@@ -100,7 +100,11 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, ease: EASE }}
             >
-              <ParkIQLogo size={32} subtitle="SMART CITY OS" />
+              <ParkIQLogo
+                size={56}
+                subtitle="AI Parking Analytics"
+                tagline="Every bay, accounted for in real time."
+              />
               <span className="ed-mono-meta">VISION ENGINE // V1.0</span>
             </motion.header>
 
@@ -121,7 +125,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.7, delay: 0.2, ease: EASE }}
               >
-                Quiet clarity for <em>every</em> bay.
+                Zero-blindspot aerial <em>intelligence.</em>
               </motion.h1>
 
               <motion.div

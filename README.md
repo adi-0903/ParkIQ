@@ -1,5 +1,7 @@
 # ParkIQ — AI Parking Intelligence Platform
 
+> **Every bay, accounted for in real time.**
+
 Enterprise-grade, modular AI parking analytics platform combining computer vision, real-time tracking, a production FastAPI backend, a decoupled inference worker, and a React + TypeScript operations dashboard.
 
 ---

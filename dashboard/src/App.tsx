@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence } from "framer-motion";
 import AuthScreen from "./AuthScreen";
 import ParkIQLogo from "./ParkIQLogo";
+import SplashScreen from "./SplashScreen";
 import {
   ackEvent,
   downloadReport,
@@ -381,6 +383,7 @@ function LiveFeedScene({
 }
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [tab, setTab] = useState<TabId>("live");
   const [cameras, setCameras] = useState<Camera[]>([]);
@@ -512,6 +515,14 @@ export default function App() {
     };
   }, [series]);
 
+  if (showSplash) {
+    return (
+      <AnimatePresence mode="wait">
+        <SplashScreen key="splash" onComplete={() => setShowSplash(false)} />
+      </AnimatePresence>
+    );
+  }
+
   if (!user) {
     return <AuthScreen onAuthenticated={setUser} />;
   }
@@ -525,7 +536,7 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-left">
-          <ParkIQLogo size={26} />
+          <ParkIQLogo size={34} tagline="Every bay, accounted for in real time." />
           <span className="status-pill">
             <span className={`dot ${wsConnected ? "dot-green" : "dot-amber"}`} />
             {wsConnected ? "LIVE · WS Connected" : "LIVE · Polling"}
