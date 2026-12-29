@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Local Databases (dev/test only)
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated Videos & Artifacts
+output.mp4
+output_raw.mp4
+*.raw.mp4
+*.tmp.mp4
+reports/
+eval_results/
+benchmarks/
+*.log
+
+# Model Weights (keep already-tracked weights documented; ignore new untracked weights)
+*.pt
+*.onnx
+*.engine
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Frontend
+dashboard/node_modules/
+dashboard/dist/
+*.tsbuildinfo
