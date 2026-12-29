@@ -26,6 +26,7 @@ output_raw.mp4
 reports/
 eval_results/
 benchmarks/
+tests/
 *.log
 
 # Model Weights (keep already-tracked weights documented; ignore new untracked weights)

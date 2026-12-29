@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import logging
 import os
+import re
 import time
 from typing import Callable, Optional, Union
 from urllib.parse import urlparse
@@ -66,21 +67,25 @@ def parse_video_source(source: str) -> tuple[Union[int, str], bool]:
     return raw, False
 
 
+_USERINFO_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s]+)@")
+
+
 def mask_stream_url(url: str) -> str:
-    """Redact username/password credentials from stream URLs for safe logging/UI."""
+    """Redact username/password credentials from stream URLs for safe logging/UI.
+
+    Uses authority-level regex redaction first so passwords containing special
+    characters like '#', '@', '?', or '!' can never bypass `urlparse()`.
+    """
     raw = str(url or "").strip()
     if not raw:
         return ""
-    try:
-        parsed = urlparse(raw)
-        if parsed.scheme and parsed.username is not None:
-            host = parsed.hostname or ""
-            port = f":{parsed.port}" if parsed.port else ""
-            auth = "***:***@" if parsed.password is not None else "***@"
-            query = f"?{parsed.query}" if parsed.query else ""
-            return f"{parsed.scheme}://{auth}{host}{port}{parsed.path}{query}"
-    except Exception:
-        return "<redacted>"
+    match = _USERINFO_RE.match(raw)
+    if match:
+        scheme, userinfo = match.group(1), match.group(2)
+        rest = raw[match.end():]
+        # Replace everything between scheme:// and the last '@' before the path
+        auth = "***:***" if ":" in userinfo else "***"
+        return f"{scheme}{auth}@{rest}"
     return raw
 
 

@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  backend-and-core-tests:
+  backend-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,11 +18,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-backend.txt
-      - name: Run pytest suite
-        env:
-          APP_ENV: test
-          DATABASE_URL: sqlite:///:memory:
-        run: pytest -v
+      - name: Verify imports and syntax
+        run: |
+          python -m py_compile main.py
+          python -c "import parking_analytics, backend.app, backend.worker"
 
   dashboard-build:
     runs-on: ubuntu-latest

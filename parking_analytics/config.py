@@ -19,7 +19,7 @@ class DetectorConfig:
     enable_cv: bool = True
     enable_tracking: bool = False
     tracker_config: str = "bytetrack.yaml"
-    top_exclusion_ratio: float = 0.05
+    top_exclusion_ratio: float = 0.0
 
 
 @dataclass

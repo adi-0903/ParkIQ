@@ -46,12 +46,14 @@ class Detection:
 class AerialCarDetector:
     """Pure OpenCV fallback detector (MOG2 background subtraction + HSV blobs)."""
 
-    def __init__(self, frame_w: int, frame_h: int, top_exclusion_ratio: float = 0.05):
+    def __init__(self, frame_w: int, frame_h: int, top_exclusion_ratio: float = 0.0):
         self.W = frame_w
         self.H = frame_h
         self.top_exclusion_ratio = top_exclusion_ratio
-        self.min_area = 800
-        self.max_area = 25000
+        frame_area = float(max(frame_w * frame_h, 1))
+        # Scale vehicle area bounds proportionally to resolution (supports both aerial and closer CCTV)
+        self.min_area = max(600, int(frame_area * 0.0008))
+        self.max_area = max(25000, int(frame_area * 0.28))
         self.min_ar = 0.3
         self.max_ar = 3.5
         self.bg = cv2.createBackgroundSubtractorMOG2(
@@ -129,7 +131,7 @@ class YoloDetector:
         imgsz: int = 1280,
         enable_tracking: bool = False,
         tracker_config: str = "bytetrack.yaml",
-        top_exclusion_ratio: float = 0.05,
+        top_exclusion_ratio: float = 0.0,
     ):
         self.model_path = model_path
         self.conf = conf
