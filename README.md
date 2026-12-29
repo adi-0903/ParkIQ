@@ -24,7 +24,6 @@ Enterprise-grade, modular AI parking analytics platform combining computer visio
   - Established authentication & RBAC using **`argon2-cffi`** (`PasswordHasher`) and **`PyJWT`** (`admin`, `operator`, `viewer`).
   - Camera management, slot upsert, worker ingestion endpoints, filterable events & alert acknowledgement, health checks (`/health/live`, `/health/ready`), and downloadable CSV/JSON reports.
   - **Standalone Inference Worker (`backend/worker.py`):** runs video processing in a separate process, never inside API request handlers.
-  - **Demo Seeder (`backend/seed_demo.py`):** populates realistic local dev cameras, 24 polygon slots, utilization history, and alerts.
 
 - **Operations Dashboard (`dashboard/`)**
   - React + Vite + TypeScript with **`framer-motion`** choreography.
@@ -73,23 +72,14 @@ python -m venv --system-site-packages .venv
 
 *(In a fresh environment or Linux/macOS, install with `pip install -r requirements.txt -r requirements-backend.txt`.)*
 
-### 2. Seed Demo Data (Optional)
-```powershell
-$env:APP_ENV="dev"
-.\.venv\Scripts\python.exe -m backend.seed_demo
-```
-Creates 3 cameras, 24 polygon slots (from `bounding_boxes.json`), 30 utilization snapshots, 7 events/alerts, and demo login:
-- **Username:** `admin`
-- **Password:** `admin12345`
-
-### 3. Run Backend API (Terminal 1)
+### 2. Run Backend API (Terminal 1)
 ```powershell
 $env:APP_ENV="dev"
 .\.venv\Scripts\python.exe -m uvicorn backend.app:create_app --factory --reload --port 8000
 ```
 OpenAPI docs: `http://127.0.0.1:8000/docs`
 
-### 4. Run Dashboard (Terminal 2)
+### 3. Run Dashboard (Terminal 2)
 ```powershell
 cd dashboard
 npm install

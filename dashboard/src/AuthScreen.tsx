@@ -344,7 +344,7 @@ export default function AuthScreen({ onAuthenticated }: AuthScreenProps) {
 
               <div className="ed-meta-row">
                 {mode === "login" ? (
-                  <span className="ed-mono-meta">DEMO · admin / admin12345</span>
+                  <span className="ed-mono-meta">ROLE-BASED ACCESS · ARGON2ID</span>
                 ) : (
                   <label className="ed-check">
                     <input
