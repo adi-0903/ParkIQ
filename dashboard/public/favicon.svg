@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#0f1011"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" stroke="#ffffff" stroke-opacity="0.14" stroke-width="3"/>
+  <!-- Architectural 'P' / parking bay monoline -->
+  <path d="M21 48V18C21 16.8954 21.8954 16 23 16H35C41.0751 16 46 20.9249 46 27C46 33.0751 41.0751 38 35 38H27" stroke="#f7f8f8" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Precision aerial sensor / occupied-bay dot -->
+  <circle cx="35.5" cy="27" r="4" fill="#10b981"/>
+  <!-- Subtle bay baseline tick -->
+  <path d="M19 48H27" stroke="#f7f8f8" stroke-width="4" stroke-linecap="round"/>
+</svg>
