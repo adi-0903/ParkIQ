@@ -14,6 +14,17 @@ services:
       timeout: 5s
       retries: 10
 
+  go2rtc:
+    image: alexxit/go2rtc:latest
+    restart: unless-stopped
+    ports:
+      - "1984:1984"   # HTTP API / WebRTC signaling
+      - "8554:8554"   # RTSP restream (for AI inference worker)
+      - "8555:8555/tcp"
+      - "8555:8555/udp"
+    volumes:
+      - ./go2rtc.yaml:/config/go2rtc.yaml:ro
+
   api:
     build: .
     restart: unless-stopped
@@ -24,11 +35,15 @@ services:
       DATABASE_URL: postgresql+psycopg2://parking:${POSTGRES_PASSWORD:-change-me}@db:5432/parking_analytics
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-replace-with-a-strong-random-secret}
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      GO2RTC_URL: http://go2rtc:1984
+      GO2RTC_PUBLIC_URL: ${GO2RTC_PUBLIC_URL:-http://localhost:1984}
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      go2rtc:
+        condition: service_started
 
   dashboard:
     build: ./dashboard

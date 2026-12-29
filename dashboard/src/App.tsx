@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import AuthScreen from "./AuthScreen";
+import CamerasView from "./CamerasView";
 import ParkIQLogo from "./ParkIQLogo";
 import SplashScreen from "./SplashScreen";
+import WebRtcPlayer from "./WebRtcPlayer";
 import {
   ackEvent,
   downloadReport,
@@ -16,12 +18,13 @@ import type {
   AnalyticsSummary,
   AuthUser,
   Camera,
+  LiveDetection,
   ParkingEvent,
   Slot,
   TimeSeriesPoint,
 } from "./types";
 
-type TabId = "live" | "multicam" | "analytics";
+type TabId = "live" | "multicam" | "cameras" | "analytics";
 type ViewMode = "live" | "map" | "heatmap";
 type EventFilter = "ALL" | "ALERT" | "ARRIVAL" | "DEPARTURE";
 
@@ -64,6 +67,7 @@ function computeViewBox(slotList: Slot[]): string {
 interface FeedSceneProps {
   camera: Camera | null;
   slots: Slot[];
+  detections?: LiveDetection[];
   mode: ViewMode;
   showPolygons: boolean;
   showBoxes: boolean;
@@ -76,6 +80,7 @@ interface FeedSceneProps {
 function LiveFeedScene({
   camera,
   slots,
+  detections = [],
   mode,
   showPolygons,
   showBoxes,
@@ -85,73 +90,30 @@ function LiveFeedScene({
   compact = false,
 }: FeedSceneProps) {
   const viewBox = useMemo(() => computeViewBox(slots), [slots]);
-  const isOffline = camera?.status === "offline";
   const isLiveBackdrop = mode === "live";
-
-  if (isOffline && slots.length === 0) {
-    return (
-      <div className="offline-stage">
-        <div className="status-pill">
-          <span className="dot dot-red" />
-          Stream Offline
-        </div>
-        <div style={{ fontWeight: 600, color: "var(--text)" }}>
-          {camera?.name ?? "Camera"}
-        </div>
-        <div className="cam-meta">No active video signal · Last heartbeat unavailable</div>
-      </div>
-    );
-  }
 
   return (
     <div className="feed-viewport">
-      <svg className="feed-svg" viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
-        {/* Realistic top-down tarmac backdrop when in Live Feed mode */}
-        {isLiveBackdrop ? (
-          <>
-            <defs>
-              <linearGradient id="tarmac" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#1b222c" />
-                <stop offset="50%" stopColor="#141922" />
-                <stop offset="100%" stopColor="#19202a" />
-              </linearGradient>
-              <pattern id="asphalt" width="24" height="24" patternUnits="userSpaceOnUse">
-                <rect width="24" height="24" fill="transparent" />
-                <circle cx="4" cy="7" r="0.8" fill="rgba(255,255,255,0.04)" />
-                <circle cx="17" cy="14" r="0.9" fill="rgba(0,0,0,0.22)" />
-                <circle cx="11" cy="20" r="0.7" fill="rgba(255,255,255,0.03)" />
-              </pattern>
-            </defs>
-            <rect width="1280" height="720" fill="url(#tarmac)" />
-            <rect width="1280" height="720" fill="url(#asphalt)" />
-            {/* Driving lane center dashed markings */}
-            <line
-              x1="36"
-              y1="360"
-              x2="1244"
-              y2="360"
-              stroke="rgba(226,232,240,0.22)"
-              strokeWidth="4"
-              strokeDasharray="26 22"
-            />
-            <line x1="20" y1="225" x2="1260" y2="225" stroke="rgba(226,232,240,0.12)" strokeWidth="2" />
-            <line x1="20" y1="495" x2="1260" y2="495" stroke="rgba(226,232,240,0.12)" strokeWidth="2" />
-            {/* Subtle directional lane arrows */}
-            <text x="260" y="348" fill="rgba(226,232,240,0.14)" fontSize="22" fontWeight="700">
-              →
-            </text>
-            <text x="640" y="348" fill="rgba(226,232,240,0.14)" fontSize="22" fontWeight="700">
-              →
-            </text>
-            <text x="1020" y="348" fill="rgba(226,232,240,0.14)" fontSize="22" fontWeight="700">
-              →
-            </text>
-          </>
-        ) : (
-          <rect width="1280" height="720" fill="#080c12" />
-        )}
+      {/* Real WebRTC live video stream (independent of FastAPI) */}
+      {isLiveBackdrop && camera && (
+        <WebRtcPlayer
+          webrtcUrl={camera.webrtc_url}
+          cameraName={camera.name}
+          enabled={camera.enabled}
+        />
+      )}
+      {isLiveBackdrop && !camera && (
+        <div className="webrtc-placeholder">
+          <div style={{ fontWeight: 600, color: "var(--text)" }}>No Camera Selected</div>
+          <div className="cam-meta">Add a camera in the Cameras tab to view its live feed.</div>
+        </div>
+      )}
 
-        {/* Slot polygons + vehicle silhouettes + detection overlays */}
+      {/* Existing SVG parking slot polygons + live detection overlays */}
+      <svg className="feed-svg overlay-svg" viewBox={viewBox} preserveAspectRatio="xMidYMid meet">
+        {!isLiveBackdrop && <rect width="1280" height="720" fill="#080c12" />}
+
+        {/* Slot polygons */}
         {slots.map((slot) => {
           const pts = slot.polygon_json.map((p) => `${p[0]},${p[1]}`).join(" ");
           const b = polyBounds(slot.polygon_json);
@@ -164,7 +126,7 @@ function LiveFeedScene({
             ? "rgba(100,116,139,0.28)"
             : slot.occupied
             ? isLiveBackdrop
-              ? "rgba(16,185,129,0.24)"
+              ? "rgba(16,185,129,0.22)"
               : "rgba(16,185,129,0.48)"
             : isLiveBackdrop
             ? "rgba(239,68,68,0.12)"
@@ -178,15 +140,6 @@ function LiveFeedScene({
             ? "#10b981"
             : "#ef4444";
 
-          const carPadX = b.w * 0.16;
-          const carPadY = b.h * 0.14;
-          const bodyColor =
-            slot.vehicle_class === "truck"
-              ? "#cbd5e1"
-              : slot.vehicle_class === "motorcycle"
-              ? "#93c5fd"
-              : "#475569";
-
           return (
             <g
               key={`${slot.camera_id}-${slot.slot_id}`}
@@ -198,59 +151,6 @@ function LiveFeedScene({
                 }
               }}
             >
-              {/* Parking stall painted base lines */}
-              {isLiveBackdrop && (
-                <polygon
-                  points={pts}
-                  fill="rgba(255,255,255,0.02)"
-                  stroke="rgba(226,232,240,0.34)"
-                  strokeWidth={2}
-                />
-              )}
-
-              {/* Simulated overhead vehicle silhouette in live feed mode */}
-              {isLiveBackdrop && slot.occupied && !slot.stale && (
-                <g>
-                  <rect
-                    x={b.x1 + carPadX + 3}
-                    y={b.y1 + carPadY + 4}
-                    width={Math.max(10, b.w - carPadX * 2)}
-                    height={Math.max(16, b.h - carPadY * 2)}
-                    rx={slot.vehicle_class === "truck" ? 6 : 12}
-                    fill="rgba(0,0,0,0.45)"
-                  />
-                  <rect
-                    x={b.x1 + carPadX}
-                    y={b.y1 + carPadY}
-                    width={Math.max(10, b.w - carPadX * 2)}
-                    height={Math.max(16, b.h - carPadY * 2)}
-                    rx={slot.vehicle_class === "truck" ? 6 : 12}
-                    fill={bodyColor}
-                    stroke="#94a3b8"
-                    strokeWidth={1.2}
-                  />
-                  {/* Windshield & roof detail */}
-                  <rect
-                    x={b.x1 + carPadX + 8}
-                    y={b.y1 + carPadY + b.h * 0.16}
-                    width={Math.max(6, b.w - carPadX * 2 - 16)}
-                    height={Math.max(8, b.h * 0.14)}
-                    rx={4}
-                    fill="#0f172a"
-                    opacity={0.78}
-                  />
-                  <rect
-                    x={b.x1 + carPadX + 10}
-                    y={b.y1 + carPadY + b.h * 0.34}
-                    width={Math.max(6, b.w - carPadX * 2 - 20)}
-                    height={Math.max(8, b.h * 0.22)}
-                    rx={4}
-                    fill="rgba(255,255,255,0.12)"
-                  />
-                </g>
-              )}
-
-              {/* Polygon occupancy overlay */}
               {showPolygons && (
                 <polygon
                   points={pts}
@@ -261,44 +161,6 @@ function LiveFeedScene({
                 />
               )}
 
-              {/* Bounding box overlay */}
-              {showBoxes && slot.occupied && !slot.stale && (
-                <g>
-                  <rect
-                    x={b.x1 + carPadX - 4}
-                    y={b.y1 + carPadY - 4}
-                    width={Math.max(14, b.w - carPadX * 2 + 8)}
-                    height={Math.max(20, b.h - carPadY * 2 + 8)}
-                    fill="none"
-                    stroke="#facc15"
-                    strokeWidth={compact ? 1.5 : 1.8}
-                  />
-                  {!compact && (
-                    <g>
-                      <rect
-                        x={b.x1 + carPadX - 4}
-                        y={Math.max(4, b.y1 + carPadY - 22)}
-                        width={76}
-                        height={17}
-                        rx={3}
-                        fill="rgba(250,204,21,0.92)"
-                      />
-                      <text
-                        x={b.x1 + carPadX}
-                        y={Math.max(16, b.y1 + carPadY - 10)}
-                        fill="#0b0f14"
-                        fontSize="10.5"
-                        fontWeight="700"
-                        fontFamily="JetBrains Mono, monospace"
-                      >
-                        #{slot.track_id ?? "—"} {(slot.confidence * 100).toFixed(0)}%
-                      </text>
-                    </g>
-                  )}
-                </g>
-              )}
-
-              {/* Slot ID & dwell badge */}
               {!compact && (
                 <g>
                   <rect
@@ -348,6 +210,45 @@ function LiveFeedScene({
             </g>
           );
         })}
+
+        {/* Live vehicle detection bounding boxes from WebSocket */}
+        {showBoxes &&
+          detections.map((det, idx) => (
+            <g key={`${det.track_id ?? idx}-${det.x1}-${det.y1}`}>
+              <rect
+                x={det.x1}
+                y={det.y1}
+                width={Math.max(4, det.x2 - det.x1)}
+                height={Math.max(4, det.y2 - det.y1)}
+                fill="none"
+                stroke="#facc15"
+                strokeWidth={compact ? 1.5 : 2}
+              />
+              {!compact && (
+                <g>
+                  <rect
+                    x={det.x1}
+                    y={Math.max(2, det.y1 - 19)}
+                    width={92}
+                    height={17}
+                    rx={3}
+                    fill="rgba(250,204,21,0.92)"
+                  />
+                  <text
+                    x={det.x1 + 4}
+                    y={Math.max(14, det.y1 - 7)}
+                    fill="#0b0f14"
+                    fontSize="10"
+                    fontWeight="700"
+                    fontFamily="JetBrains Mono, monospace"
+                  >
+                    {det.track_id != null ? `#${det.track_id} ` : ""}
+                    {det.label} {Math.round(det.score * 100)}%
+                  </text>
+                </g>
+              )}
+            </g>
+          ))}
       </svg>
 
       {/* Camera HUD overlays */}
@@ -357,7 +258,7 @@ function LiveFeedScene({
             className={`dot ${
               camera?.status === "online"
                 ? "dot-green"
-                : camera?.status === "degraded"
+                : camera?.status === "connecting" || camera?.status === "degraded"
                 ? "dot-amber"
                 : "dot-red"
             }`}
@@ -372,7 +273,7 @@ function LiveFeedScene({
       </div>
       {!compact && (
         <div className="feed-hud-bottom">
-          <span className="hud-pill mono">YOLOv8s + ByteTrack · Simulated Live Preview</span>
+          <span className="hud-pill mono">WebRTC · go2rtc + YOLOv8 + ByteTrack</span>
           <span className="hud-pill mono">
             {slots.filter((s) => s.occupied).length} / {slots.length} Occupied
           </span>
@@ -393,6 +294,7 @@ export default function App() {
   const [events, setEvents] = useState<ParkingEvent[]>([]);
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [series, setSeries] = useState<TimeSeriesPoint[]>([]);
+  const [detectionsByCamera, setDetectionsByCamera] = useState<Record<number, LiveDetection[]>>({});
   const [wsConnected, setWsConnected] = useState(false);
 
   // Live Feed controls
@@ -440,7 +342,17 @@ export default function App() {
     ws.onopen = () => setWsConnected(true);
     ws.onclose = () => setWsConnected(false);
     ws.onerror = () => setWsConnected(false);
-    ws.onmessage = () => loadData(user.token, selectedCameraId).catch(() => undefined);
+    ws.onmessage = (evt) => {
+      try {
+        const msg = JSON.parse(evt.data);
+        if (msg.type === "occupancy_update" && msg.camera_id != null && Array.isArray(msg.detections)) {
+          setDetectionsByCamera((prev) => ({ ...prev, [msg.camera_id]: msg.detections }));
+        }
+      } catch {
+        // ignore non-JSON frames
+      }
+      loadData(user.token, selectedCameraId).catch(() => undefined);
+    };
     return () => ws.close();
   }, [user, selectedCameraId, loadData]);
 
@@ -550,6 +462,12 @@ export default function App() {
               onClick={() => setTab("multicam")}
             >
               Multi-Cam Grid
+            </button>
+            <button
+              className={`nav-tab ${tab === "cameras" ? "nav-tab-active" : ""}`}
+              onClick={() => setTab("cameras")}
+            >
+              Cameras
             </button>
             <button
               className={`nav-tab ${tab === "analytics" ? "nav-tab-active" : ""}`}
@@ -665,6 +583,7 @@ export default function App() {
                   <LiveFeedScene
                     camera={activeCamera}
                     slots={activeSlots}
+                    detections={activeCamera ? detectionsByCamera[activeCamera.id] ?? [] : []}
                     mode={viewMode}
                     showPolygons={showPolygons}
                     showBoxes={showBoxes}
@@ -987,6 +906,7 @@ export default function App() {
                     <LiveFeedScene
                       camera={cam}
                       slots={cs}
+                      detections={detectionsByCamera[cam.id] ?? []}
                       mode={gridHeatmap ? "heatmap" : "live"}
                       showPolygons={showPolygons}
                       showBoxes={showBoxes}
@@ -1036,7 +956,21 @@ export default function App() {
           </>
         )}
 
-        {/* ── TAB 3: ANALYTICS ───────────────────────────────────────────── */}
+        {/* ── TAB 3: CAMERAS MANAGEMENT ──────────────────────────────────── */}
+        {tab === "cameras" && (
+          <CamerasView
+            token={user.token}
+            role={user.role}
+            cameras={cameras}
+            onRefresh={() => loadData(user.token, selectedCameraId)}
+            onSelectForAnalytics={(camId) => {
+              setSelectedCameraId(camId);
+              setTab("live");
+            }}
+          />
+        )}
+
+        {/* ── TAB 4: ANALYTICS ───────────────────────────────────────────── */}
         {tab === "analytics" && (
           <section className="panel">
             <div className="panel-header">

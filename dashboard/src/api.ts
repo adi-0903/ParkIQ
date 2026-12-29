@@ -53,6 +53,52 @@ export function fetchCameras(token: string): Promise<Camera[]> {
   return request<Camera[]>("/api/v1/cameras", { headers: authHeaders(token) });
 }
 
+export function createCamera(
+  token: string,
+  payload: { name: string; location: string; stream_url: string; resolution: string }
+): Promise<Camera> {
+  return request<Camera>("/api/v1/cameras", {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateCamera(
+  token: string,
+  cameraId: number,
+  payload: { name?: string; location?: string; stream_url?: string; resolution?: string; enabled?: boolean }
+): Promise<Camera> {
+  return request<Camera>(`/api/v1/cameras/${cameraId}`, {
+    method: "PATCH",
+    headers: authHeaders(token),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCamera(token: string, cameraId: number): Promise<void> {
+  return fetch(`${API_BASE}/api/v1/cameras/${cameraId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  }).then((res) => {
+    if (!res.ok) throw new Error(`Delete failed (${res.status})`);
+  });
+}
+
+export function connectCamera(token: string, cameraId: number): Promise<Camera> {
+  return request<Camera>(`/api/v1/cameras/${cameraId}/connect`, {
+    method: "POST",
+    headers: authHeaders(token),
+  });
+}
+
+export function disconnectCamera(token: string, cameraId: number): Promise<Camera> {
+  return request<Camera>(`/api/v1/cameras/${cameraId}/disconnect`, {
+    method: "POST",
+    headers: authHeaders(token),
+  });
+}
+
 export function fetchSlots(token: string, cameraId?: number | null): Promise<Slot[]> {
   const q = cameraId != null ? `?camera_id=${cameraId}` : "";
   return request<Slot[]>(`/api/v1/slots${q}`, { headers: authHeaders(token) });

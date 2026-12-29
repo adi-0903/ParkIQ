@@ -43,7 +43,9 @@ class Camera(Base):
     name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
     location: Mapped[str] = mapped_column(String(255), default="", nullable=False)
     stream_url: Mapped[str] = mapped_column(String(512), default="", nullable=False)
-    status: Mapped[str] = mapped_column(String(32), default="offline", nullable=False)  # online, offline, degraded
+    stream_name: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="offline", nullable=False)  # online, connecting, degraded, offline
     fps: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     resolution: Mapped[str] = mapped_column(String(32), default="1280x720", nullable=False)
     last_heartbeat: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

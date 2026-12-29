@@ -146,6 +146,31 @@ docker compose up --build
 
 ---
 
+## Connecting Real CCTV / IP Cameras (`go2rtc` + WebRTC)
+
+Raw video bytes stay **outside FastAPI** for low latency:
+- **`go2rtc`** ingests RTSP and serves **WebRTC (`<100ms`)** directly to React `<video>` elements (no transcoding needed for H.264 cameras).
+- **`backend/worker.py`** reads the RTSP/HTTP/webcam feed with **YOLOv8n + configurable `--detect-every`**, optional ByteTrack, and pushes occupancy + bounding-box updates over FastAPI WebSockets.
+- RTSP usernames/passwords are **masked** (`rtsp://***:***@host:port/path`) and never returned to the frontend.
+
+### Option A: Real IP / CCTV Camera
+1. Run `docker compose up --build` (starts PostgreSQL, `go2rtc` on ports `1984`/`8554`/`8555`, FastAPI on `8000`, Dashboard on `5173`).
+2. Sign in as Admin → open the **Cameras** tab → add your camera name + RTSP URL (`rtsp://user:pass@<camera-ip>:554/stream1`).
+3. Start the AI inference worker for that camera:
+   ```powershell
+   .\.venv\Scripts\python.exe -m backend.worker `
+     --source "rtsp://user:pass@<camera-ip>:554/stream1" `
+     --camera-id 1 --api-url http://127.0.0.1:8000 --token <JWT_TOKEN> `
+     --model yolov8n.pt --detect-every 3 --track
+   ```
+
+### Option B: Test-Stream Mode (No Physical Camera)
+- **USB Webcam:** pass `--source 0` to `backend/worker.py`.
+- **Phone Camera:** install *IP Webcam* (Android) or an RTSP camera app, then add its `rtsp://` or `http://` URL in the **Cameras** tab.
+- **Local MP4 File:** pass `--source path\to\video.mp4` to `backend/worker.py` (or `main.py`).
+
+---
+
 ## Testing & Verification
 
 ```powershell

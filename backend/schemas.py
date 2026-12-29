@@ -48,9 +48,11 @@ class CameraCreate(BaseModel):
 
 
 class CameraUpdate(BaseModel):
+    name: Optional[str] = None
     location: Optional[str] = None
     stream_url: Optional[str] = None
-    status: Optional[Literal["online", "offline", "degraded"]] = None
+    enabled: Optional[bool] = None
+    status: Optional[Literal["online", "connecting", "offline", "degraded"]] = None
     fps: Optional[float] = None
     resolution: Optional[str] = None
 
@@ -60,7 +62,11 @@ class CameraOut(BaseModel):
     id: int
     name: str
     location: str
-    stream_url: str
+    stream_url_masked: str = ""
+    stream_name: str = ""
+    webrtc_url: str = ""
+    enabled: bool = True
+    has_credentials: bool = False
     status: str
     fps: float
     resolution: str
@@ -109,8 +115,9 @@ class IngestFramePayload(BaseModel):
     camera_id: int
     timestamp_sec: float
     fps: float = 0.0
-    status: Literal["online", "offline", "degraded"] = "online"
+    status: Literal["online", "connecting", "offline", "degraded"] = "online"
     slots: list[IngestSlotState]
+    detections: list[dict] = Field(default_factory=list)
 
 
 class IngestEventItem(BaseModel):

@@ -16,6 +16,8 @@ class BackendSettings:
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 120
     cors_origins: tuple[str, ...] = ("http://localhost:5173", "http://127.0.0.1:5173")
+    go2rtc_url: str = "http://localhost:1984"
+    go2rtc_public_url: str = "http://localhost:1984"
 
     @property
     def is_production(self) -> bool:
@@ -74,6 +76,8 @@ def load_settings() -> BackendSettings:
         jwt_algorithm=os.getenv("JWT_ALGORITHM", "HS256"),
         jwt_expire_minutes=int(os.getenv("JWT_EXPIRE_MINUTES", "120")),
         cors_origins=cors_origins,
+        go2rtc_url=os.getenv("GO2RTC_URL", "http://localhost:1984").strip(),
+        go2rtc_public_url=os.getenv("GO2RTC_PUBLIC_URL", os.getenv("GO2RTC_URL", "http://localhost:1984")).strip(),
     )
     settings.validate()
     return settings

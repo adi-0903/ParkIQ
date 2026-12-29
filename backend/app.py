@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from backend.auth import build_auth_dependencies, create_access_token, hash_password, verify_password
 from backend.db import Base, check_db_connection, create_db_engine, create_session_factory, make_db_dependency
+from backend.go2rtc_client import Go2RtcClient
 from backend.models import (
     Camera,
     ParkingEventRecord,
@@ -39,6 +40,35 @@ from backend.schemas import (
 )
 from backend.settings import BackendSettings, load_settings
 from backend.ws import ConnectionManager
+from parking_analytics.pipeline import mask_stream_url
+import re
+
+
+def _make_stream_name(cam_id: int, name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:40]
+    return f"cam_{cam_id}_{slug}" if slug else f"cam_{cam_id}"
+
+
+def _serialize_camera(cam: Camera, rtc: Go2RtcClient) -> CameraOut:
+    masked = mask_stream_url(cam.stream_url)
+    has_creds = "@" in (cam.stream_url or "")
+    stream_name = cam.stream_name or _make_stream_name(cam.id, cam.name)
+    webrtc_url = rtc.webrtc_url(stream_name) if (cam.enabled and cam.stream_url) else ""
+    return CameraOut(
+        id=cam.id,
+        name=cam.name,
+        location=cam.location,
+        stream_url_masked=masked,
+        stream_name=stream_name,
+        webrtc_url=webrtc_url,
+        enabled=cam.enabled,
+        has_credentials=has_creds,
+        status=cam.status,
+        fps=cam.fps,
+        resolution=cam.resolution,
+        last_heartbeat=cam.last_heartbeat,
+        created_at=cam.created_at,
+    )
 
 
 def create_app(settings: Optional[BackendSettings] = None) -> FastAPI:
@@ -50,6 +80,7 @@ def create_app(settings: Optional[BackendSettings] = None) -> FastAPI:
     get_db = make_db_dependency(SessionLocal)
     get_current_user, require_roles = build_auth_dependencies(cfg, get_db)
     ws_manager = ConnectionManager()
+    go2rtc = Go2RtcClient(base_url=cfg.go2rtc_url, public_url=cfg.go2rtc_public_url)
 
     # Create tables explicitly in dev/test; production should also run migrations.
     Base.metadata.create_all(bind=engine)
@@ -131,7 +162,8 @@ def create_app(settings: Optional[BackendSettings] = None) -> FastAPI:
         db: Session = Depends(get_db),
         _: User = Depends(get_current_user),
     ):
-        return list(db.scalars(select(Camera).order_by(Camera.id)).all())
+        cams = list(db.scalars(select(Camera).order_by(Camera.id)).all())
+        return [_serialize_camera(c, go2rtc) for c in cams]
 
     @app.post("/api/v1/cameras", response_model=CameraOut, status_code=201, tags=["cameras"])
     def create_camera(
@@ -146,7 +178,15 @@ def create_app(settings: Optional[BackendSettings] = None) -> FastAPI:
         db.add(cam)
         db.commit()
         db.refresh(cam)
-        return cam
+        cam.stream_name = _make_stream_name(cam.id, cam.name)
+        db.commit()
+        db.refresh(cam)
+        if cam.stream_url and cam.enabled:
+            registered = go2rtc.register_stream(cam.stream_name, cam.stream_url)
+            cam.status = "connecting" if registered else "offline"
+            db.commit()
+            db.refresh(cam)
+        return _serialize_camera(cam, go2rtc)
 
     @app.patch("/api/v1/cameras/{camera_id}", response_model=CameraOut, tags=["cameras"])
     def update_camera(
@@ -158,11 +198,60 @@ def create_app(settings: Optional[BackendSettings] = None) -> FastAPI:
         cam = db.get(Camera, camera_id)
         if cam is None:
             raise HTTPException(status_code=404, detail="Camera not found")
-        for key, value in payload.model_dump(exclude_unset=True).items():
+        updates = payload.model_dump(exclude_unset=True)
+        for key, value in updates.items():
+            # Preserve existing stored credentials if frontend sends empty stream_url
+            if key == "stream_url" and value == "":
+                continue
             setattr(cam, key, value)
+        if not cam.stream_name:
+            cam.stream_name = _make_stream_name(cam.id, cam.name)
         db.commit()
         db.refresh(cam)
-        return cam
+        if "stream_url" in updates or "enabled" in updates:
+            if cam.enabled and cam.stream_url:
+                go2rtc.register_stream(cam.stream_name, cam.stream_url)
+            else:
+                go2rtc.remove_stream(cam.stream_name)
+        return _serialize_camera(cam, go2rtc)
+
+    @app.post("/api/v1/cameras/{camera_id}/connect", response_model=CameraOut, tags=["cameras"])
+    def connect_camera(
+        camera_id: int,
+        db: Session = Depends(get_db),
+        _: User = Depends(require_roles("admin", "operator")),
+    ):
+        cam = db.get(Camera, camera_id)
+        if cam is None:
+            raise HTTPException(status_code=404, detail="Camera not found")
+        if not cam.stream_url:
+            raise HTTPException(status_code=400, detail="Camera has no configured stream URL")
+        cam.enabled = True
+        if not cam.stream_name:
+            cam.stream_name = _make_stream_name(cam.id, cam.name)
+        ok = go2rtc.register_stream(cam.stream_name, cam.stream_url)
+        cam.status = "connecting" if ok else "offline"
+        db.commit()
+        db.refresh(cam)
+        return _serialize_camera(cam, go2rtc)
+
+    @app.post("/api/v1/cameras/{camera_id}/disconnect", response_model=CameraOut, tags=["cameras"])
+    def disconnect_camera(
+        camera_id: int,
+        db: Session = Depends(get_db),
+        _: User = Depends(require_roles("admin", "operator")),
+    ):
+        cam = db.get(Camera, camera_id)
+        if cam is None:
+            raise HTTPException(status_code=404, detail="Camera not found")
+        cam.enabled = False
+        cam.status = "offline"
+        cam.fps = 0.0
+        if cam.stream_name:
+            go2rtc.remove_stream(cam.stream_name)
+        db.commit()
+        db.refresh(cam)
+        return _serialize_camera(cam, go2rtc)
 
     @app.delete("/api/v1/cameras/{camera_id}", status_code=204, tags=["cameras"])
     def delete_camera(
@@ -173,6 +262,8 @@ def create_app(settings: Optional[BackendSettings] = None) -> FastAPI:
         cam = db.get(Camera, camera_id)
         if cam is None:
             raise HTTPException(status_code=404, detail="Camera not found")
+        if cam.stream_name:
+            go2rtc.remove_stream(cam.stream_name)
         db.delete(cam)
         db.commit()
         return Response(status_code=204)
@@ -293,6 +384,7 @@ def create_app(settings: Optional[BackendSettings] = None) -> FastAPI:
                 "total_slots": total,
                 "utilization_pct": util_pct,
                 "slots": [s.model_dump() for s in payload.slots],
+                "detections": payload.detections,
             }
         )
         return {"status": "ingested", "occupied": occ_count, "total_slots": total}

@@ -8,11 +8,26 @@ export interface Camera {
   id: number;
   name: string;
   location: string;
-  stream_url: string;
-  status: "online" | "offline" | "degraded" | string;
+  stream_url_masked: string;
+  stream_name: string;
+  webrtc_url: string;
+  enabled: boolean;
+  has_credentials: boolean;
+  status: "online" | "connecting" | "offline" | "degraded" | string;
   fps: number;
   resolution: string;
   last_heartbeat: string | null;
+}
+
+export interface LiveDetection {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  score: number;
+  label: string;
+  track_id: number | null;
+  source: string;
 }
 
 export interface Slot {
