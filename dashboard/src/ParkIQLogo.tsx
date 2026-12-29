@@ -34,7 +34,7 @@ export function ParkIQWordmark({ height = 28 }: { height?: number }) {
       </span>
       <span
         style={{
-          background: "linear-gradient(135deg, #22d3ee 0%, #2563eb 52%, #7c3aed 100%)",
+          background: "linear-gradient(135deg, #67e8f9 0%, #60a5fa 50%, #a78bfa 100%)",
           WebkitBackgroundClip: "text",
           WebkitTextFillColor: "transparent",
           marginLeft: "0.02em",
